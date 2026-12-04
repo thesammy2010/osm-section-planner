@@ -42,12 +42,12 @@ The Vite dev server proxies `/osm/*` to OSM (`vite.config.ts`). It gets an OAuth
 on the server, so the secret never reaches the browser, and it logs the rate-limit headers.
 All OSM-specific mapping is in `src/lib/osm.ts`:
 
-- `GET /oauth/resource` lists sections and their terms. Sections typed `beavers`/`cubs`/`scouts`/`waiting` are used.
-- `GET /ext/members/contact/?action=getListOfMembers&sectionid=…&termid=…&section=…` returns members for the current term.
-- A young person in more than one section is matched by `scoutid`.
-
-> The endpoint paths and field names (`dob`, joined date, etc.) are best-effort and need checking against the
-> OSM API docs. If date of birth isn't returned, the code estimates it from the `age` column ("10 / 3").
-> If the waitlist join date is missing, the waitlist falls back to oldest-child-first ordering.
+- `GET /oauth/resource` returns sections and their terms. Sections typed `beavers`/`cubs`/`scouts`/`waiting` are used.
+- `POST /ext/members/contact/grid/?action=getMembers` (`section_id`, `term_id`) returns members with `date_of_birth`.
+  Waiting lists have no terms, so they use `term_id=-1`. The waitlist order uses `started` (date added to the list).
+- Leaders (`patrol_id -2`) and Young Leaders (`-3`) are excluded.
+- A young person in more than one section has the same `member_id` in each.
+- The proxy strips `custom_data` (contact details) from member responses, so they never reach the browser.
+- The OSM app needs a redirect URL set, even for client credentials, or the token request returns `invalid_client`.
 
 Member data stays local. `.env`, `data/` and `*.csv` are git-ignored.

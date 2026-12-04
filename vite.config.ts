@@ -57,7 +57,9 @@ function osmProxy(env: Record<string, string>): Plugin {
             const v = upstream.headers.get(h);
             if (v) res.setHeader(h, v);
           }
-          res.end(Buffer.from(await upstream.arrayBuffer()));
+          let body: Buffer = Buffer.from(await upstream.arrayBuffer());
+          if (req.url?.startsWith('/ext/members/contact/grid/') && upstream.ok) body = stripContactDetails(body);
+          res.end(body);
         } catch (e) {
           res.statusCode = 502;
           res.setHeader('content-type', 'application/json');
@@ -66,6 +68,24 @@ function osmProxy(env: Record<string, string>): Plugin {
       });
     },
   };
+}
+
+/**
+ * The members grid returns every member's full contact details (custom_data).
+ * This tool only needs name / DOB / dates / patrol, so drop the rest server-side.
+ */
+function stripContactDetails(body: Buffer): Buffer {
+  try {
+    const json = JSON.parse(body.toString('utf8'));
+    for (const m of Object.values<Record<string, unknown>>(json.data ?? {})) {
+      delete m.custom_data;
+      delete m._filterString;
+    }
+    delete json.meta?.structure;
+    return Buffer.from(JSON.stringify(json));
+  } catch {
+    return body;
+  }
 }
 
 export default defineConfig(({ mode }) => {
