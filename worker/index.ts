@@ -16,6 +16,12 @@ export interface Env {
   OSM_SCOPE?: string;
   /** Must match a redirect URL registered on the OSM app. Defaults to <origin>/auth/callback. */
   OSM_REDIRECT_URI?: string;
+  /**
+   * Local development only: "true" lets requests to localhost use the OSM app's
+   * own client-credentials token when nobody has signed in. Ignored on any other
+   * hostname, so it can't take effect on the deployed site.
+   */
+  OSM_DEV_CLIENT_CREDENTIALS?: string;
 }
 
 interface Session {
@@ -102,8 +108,8 @@ function logout(url: URL): Response {
 }
 
 async function me(request: Request, url: URL, env: Env): Promise<Response> {
-  const s = await getSession(request, env);
-  const res = json({ loggedIn: !!s.session });
+  const s = await getSession(request, env, url);
+  const res = json({ loggedIn: !!s.session, devCredentials: !!s.dev });
   if (s.setCookie) res.headers.append('Set-Cookie', cookie(url, SESSION_COOKIE, s.setCookie, SESSION_MAX_AGE));
   return res;
 }
@@ -118,7 +124,7 @@ async function proxy(request: Request, url: URL, env: Env): Promise<Response> {
   const path = url.pathname.slice('/osm'.length);
   if (!ALLOWED.some((a) => a.method === request.method && a.path === path)) return json({ error: 'Not allowed' }, 403);
 
-  const s = await getSession(request, env);
+  const s = await getSession(request, env, url);
   if (!s.session) return json({ error: 'Not signed in' }, 401, cookie(url, SESSION_COOKIE, '', 0));
 
   const upstream = await fetch(`${base(env)}${path}${url.search}`, {
@@ -171,11 +177,25 @@ export function stripContactDetails(body: string): string {
 
 // ------------------------------------------------------------------- sessions
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+let devToken: Session | null = null;
+
+/** Local dev fallback: the OSM app's own client-credentials token (see OSM_DEV_CLIENT_CREDENTIALS). */
+async function devSession(env: Env, url: URL): Promise<Session | null> {
+  if (env.OSM_DEV_CLIENT_CREDENTIALS !== 'true' || !LOCAL_HOSTS.has(url.hostname)) return null;
+  if (devToken && devToken.expiresAt > Date.now() + 60_000) return devToken;
+  devToken = await tokenRequest(env, { grant_type: 'client_credentials', scope: env.OSM_SCOPE || 'section:member:read' });
+  return devToken;
+}
+
 /** Reads the session, refreshing the access token if it has (nearly) expired. */
-async function getSession(request: Request, env: Env): Promise<{ session: Session | null; setCookie?: string }> {
+async function getSession(request: Request, env: Env, url: URL): Promise<{ session: Session | null; setCookie?: string; dev?: boolean }> {
   const raw = readCookie(request, SESSION_COOKIE);
   const session = raw ? await unseal(raw, env) : null;
-  if (!session) return { session: null };
+  if (!session) {
+    const dev = await devSession(env, url);
+    return dev ? { session: dev, dev: true } : { session: null };
+  }
   if (session.expiresAt > Date.now() + 60_000) return { session };
   if (!session.refreshToken) return { session: null };
 

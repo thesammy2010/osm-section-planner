@@ -44,3 +44,4 @@ select { font: inherit; padding: 3px; }
 table.compact { width: auto; }
 table.compact td, table.compact th { padding: 6px 14px; text-align: center; }
 table.compact td:first-child { text-align: left; }
+.banner { margin-top: 16px; padding: 10px 14px; border-radius: 8px; background: #fff4d6; border: 1px solid #f0d78c; color: #6b5310; }

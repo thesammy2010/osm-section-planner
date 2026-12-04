@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, LabelList, Legend, ReferenceLine, Respons
 import { parseCsv } from './lib/csv';
 import { ageInMonths, toISO } from './lib/dates';
 import { demoData } from './lib/demo';
-import { importFromOsm, isSignedIn, NotSignedInError } from './lib/osm';
+import { authStatus, importFromOsm, NotSignedInError } from './lib/osm';
 import { project, type Movement } from './lib/projection';
 import { downloadSnapshot } from './lib/snapshot';
 import { generateSchoolTerms, upcomingTerms } from './lib/terms';
@@ -78,6 +78,7 @@ export default function App() {
   const [log, setLog] = useState<string[]>(EMBEDDED ? [] : ['Showing demo data']);
   const [loading, setLoading] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [devCredentials, setDevCredentials] = useState(false);
   const [userName, setUserName] = useState('');
   const [config, setConfig] = usePersisted<Config>('planner.config', DEFAULT_CONFIG);
   const [attrition, setAttrition] = usePersisted<Attrition>('planner.attrition', { beavers: 0, cubs: 0, scouts: 0 });
@@ -118,10 +119,11 @@ export default function App() {
       setLog([LOGIN_ERRORS[err] ?? 'Sign-in failed.']);
       history.replaceState(null, '', '/');
     }
-    isSignedIn()
-      .then((ok) => {
-        setSignedIn(ok);
-        if (ok) loadOsm();
+    authStatus()
+      .then((a) => {
+        setSignedIn(a.loggedIn);
+        setDevCredentials(a.devCredentials);
+        if (a.loggedIn) loadOsm();
       })
       .catch(() => setSignedIn(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,7 +171,9 @@ export default function App() {
         <div className="title-row">
           <h1>Section planner</h1>
           <div className="no-export auth" hidden={!!EMBEDDED}>
-            {signedIn ? (
+            {signedIn && devCredentials ? (
+              <><span className="muted">Local dev: using the OSM app’s credentials</span> <a className="button" href="/auth/login">Sign in with OSM</a></>
+            ) : signedIn ? (
               <>{userName && <span className="muted">{userName}</span>} <a href="/auth/logout">Sign out</a></>
             ) : signedIn === false ? (
               <a className="button primary" href="/auth/login">Sign in with OSM</a>
@@ -182,6 +186,13 @@ export default function App() {
           capacity {settingsSummary} · {fill ? 'spaces filled from waitlist' : 'no waitlist invites'}
         </p>
       </header>
+
+      {source === 'demo' && (
+        <div className="banner no-export">
+          <strong>Demo data.</strong> These are made-up children, not your members.{' '}
+          {signedIn === false ? <>Sign in with OSM to see real numbers.</> : signedIn ? (loading ? <>Loading real data…</> : <>Couldn’t load real data. See the message below.</>) : null}
+        </div>
+      )}
 
       <section className="panel controls no-export">
         {EMBEDDED && (
