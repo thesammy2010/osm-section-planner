@@ -1,0 +1,149 @@
+import { addMonths, ageInMonths } from './dates';
+import { termIndexAt } from './terms';
+import { SECTIONS, type Config, type Member, type SectionKey, type Term, type WaitlistEntry } from './types';
+
+const LEFT = 'left' as const; // moved on to Explorers / aged out
+type Placement = SectionKey | typeof LEFT | null; // null = not joined yet
+
+interface Person {
+  id: string;
+  name: string;
+  dob: string;
+  /** Section index they start in (effective section). */
+  startSection: number;
+  /** Term index they start in (0 for existing members, invite term for waitlist). */
+  startTerm: number;
+  fromWaitlist: boolean;
+  /** lastTerm[s] = last term index spent in section s (term they reach its transition age). */
+  lastTerm: number[];
+}
+
+export interface Movement {
+  id: string;
+  name: string;
+  from: SectionKey | 'waitlist';
+  to: SectionKey | 'explorers';
+}
+
+export interface TermProjection {
+  term: Term;
+  counts: Record<SectionKey, { continuing: number; invited: number; total: number; capacity: number; free: number }>;
+  /** Movements that take effect at the start of this term. */
+  movements: Movement[];
+}
+
+export interface ProjectionResult {
+  terms: TermProjection[];
+  /** Effective section of each dual-registered member, for display. */
+  dualMembers: { name: string; sections: SectionKey[]; countedIn: SectionKey }[];
+  /** Waitlist entries that weren't invited within the horizon. */
+  notInvited: WaitlistEntry[];
+}
+
+function lastTerms(dob: string, terms: Term[], config: Config): number[] {
+  return SECTIONS.map((s) => termIndexAt(terms, addMonths(dob, config[s].maxMonths)));
+}
+
+function placementAt(p: Person, t: number): Placement {
+  if (t < p.startTerm) return null;
+  for (let s = p.startSection; s < SECTIONS.length; s++) {
+    if (p.lastTerm[s] >= t) return SECTIONS[s];
+  }
+  return LEFT;
+}
+
+/**
+ * Project section numbers forward term by term.
+ *
+ * Rules:
+ *  - A member registered in more than one section counts only in the highest.
+ *  - A child's last term in a section is the term in which they reach that
+ *    section's transition age; they move up at the start of the next term.
+ *  - Everyone is assumed to move up (no drop-outs).
+ *  - If `fillFromWaitlist`, free spaces each term are offered to waitlist
+ *    children who are the right age for that section, oldest-on-list first.
+ *    Invited children then move up like everyone else.
+ */
+export function project(
+  members: Member[],
+  waitlist: WaitlistEntry[],
+  terms: Term[],
+  config: Config,
+  fillFromWaitlist: boolean,
+): ProjectionResult {
+  const people: Person[] = [];
+  const dualMembers: ProjectionResult['dualMembers'] = [];
+
+  for (const m of members) {
+    if (m.sections.length === 0) continue;
+    const startSection = Math.max(...m.sections.map((s) => SECTIONS.indexOf(s)));
+    if (new Set(m.sections).size > 1) {
+      dualMembers.push({ name: m.name, sections: m.sections, countedIn: SECTIONS[startSection] });
+    }
+    people.push({
+      id: m.id, name: m.name, dob: m.dob, startSection, startTerm: 0,
+      fromWaitlist: false, lastTerm: lastTerms(m.dob, terms, config),
+    });
+  }
+
+  const queue = [...waitlist].sort((a, b) => a.joined.localeCompare(b.joined) || a.dob.localeCompare(b.dob));
+  const invitedIds = new Set<string>();
+  const result: TermProjection[] = [];
+
+  for (let t = 0; t < terms.length; t++) {
+    const term = terms[t];
+    const occupancy = (s: SectionKey) => people.filter((p) => placementAt(p, t) === s).length;
+
+    if (fillFromWaitlist) {
+      for (const s of SECTIONS) {
+        const si = SECTIONS.indexOf(s);
+        let free = config[s].capacity - occupancy(s);
+        for (const w of queue) {
+          if (free <= 0) break;
+          if (invitedIds.has(w.id)) continue;
+          const age = ageInMonths(w.dob, term.start);
+          const last = lastTerms(w.dob, terms, config);
+          if (age < config[s].minMonths || last[si] < t) continue;
+          invitedIds.add(w.id);
+          people.push({
+            id: w.id, name: w.name, dob: w.dob, startSection: si, startTerm: t,
+            fromWaitlist: true, lastTerm: last,
+          });
+          free--;
+        }
+      }
+    }
+
+    const movements: Movement[] = [];
+    for (const p of people) {
+      const now = placementAt(p, t);
+      const before = t === 0 ? (p.fromWaitlist ? null : now) : placementAt(p, t - 1);
+      if (now === before || now === null) continue;
+      if (before === null) {
+        if (p.fromWaitlist) movements.push({ id: p.id, name: p.name, from: 'waitlist', to: now as SectionKey });
+      } else if (before !== LEFT) {
+        movements.push({ id: p.id, name: p.name, from: before, to: now === LEFT ? 'explorers' : now });
+      }
+    }
+
+    const counts = {} as TermProjection['counts'];
+    for (const s of SECTIONS) {
+      const here = people.filter((p) => placementAt(p, t) === s);
+      const invited = here.filter((p) => p.fromWaitlist).length;
+      counts[s] = {
+        continuing: here.length - invited,
+        invited,
+        total: here.length,
+        capacity: config[s].capacity,
+        free: config[s].capacity - here.length,
+      };
+    }
+    result.push({ term, counts, movements });
+  }
+
+  return {
+    terms: result,
+    dualMembers,
+    notInvited: queue.filter((w) => !invitedIds.has(w.id)),
+  };
+}

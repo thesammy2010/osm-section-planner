@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { project } from './projection';
+import { generateSchoolTerms } from './terms';
+import { DEFAULT_CONFIG, type Member } from './types';
+
+const terms = generateSchoolTerms(2026, 3); // Autumn 2026 .. Summer 2029
+
+describe('project', () => {
+  it('keeps a child in Beavers through the term they turn 8, then moves them up', () => {
+    // Turns 8 on 2027-02-10 → Spring 2027 (index 1) is the last Beavers term.
+    const m: Member = { id: '1', name: 'A', dob: '2019-02-10', sections: ['beavers'] };
+    const r = project([m], [], terms, DEFAULT_CONFIG, false);
+    expect(r.terms[1].counts.beavers.total).toBe(1);
+    expect(r.terms[2].counts.cubs.total).toBe(1);
+    expect(r.terms[2].movements).toEqual([{ id: '1', name: 'A', from: 'beavers', to: 'cubs' }]);
+  });
+
+  it('treats a birthday in the summer holiday as reached in the summer term', () => {
+    // Turns 8 on 2027-08-15 → last Beavers term is Summer 2027 (index 2).
+    const m: Member = { id: '1', name: 'A', dob: '2019-08-15', sections: ['beavers'] };
+    const r = project([m], [], terms, DEFAULT_CONFIG, false);
+    expect(r.terms[2].counts.beavers.total).toBe(1);
+    expect(r.terms[3].counts.cubs.total).toBe(1);
+  });
+
+  it('counts dual-section members only in the higher section', () => {
+    const m: Member = { id: '1', name: 'A', dob: '2018-11-01', sections: ['beavers', 'cubs'] };
+    const r = project([m], [], terms, DEFAULT_CONFIG, false);
+    expect(r.terms[0].counts.beavers.total).toBe(0);
+    expect(r.terms[0].counts.cubs.total).toBe(1);
+    expect(r.dualMembers[0].countedIn).toBe('cubs');
+  });
+
+  it('fills free spaces from the waitlist in join order, only with age-eligible children', () => {
+    const cfg = { ...DEFAULT_CONFIG, beavers: { ...DEFAULT_CONFIG.beavers, capacity: 1 } };
+    const r = project([], [
+      { id: 'w2', name: 'Later', dob: '2020-06-01', joined: '2024-05-01' },
+      { id: 'w1', name: 'Earlier', dob: '2020-06-01', joined: '2024-01-01' },
+      { id: 'w3', name: 'Too young', dob: '2023-01-01', joined: '2023-01-01' },
+    ], terms.slice(0, 1), cfg, true);
+    expect(r.terms[0].movements.map((m) => m.id)).toEqual(['w1']);
+    expect(r.terms[0].counts.beavers.invited).toBe(1);
+    expect(r.notInvited.map((w) => w.id).sort()).toEqual(['w2', 'w3']);
+  });
+
+  it('sends scouts to explorers after the term they turn 14', () => {
+    const m: Member = { id: '1', name: 'A', dob: '2012-10-01', sections: ['scouts'] };
+    const r = project([m], [], terms, DEFAULT_CONFIG, false);
+    expect(r.terms[0].counts.scouts.total).toBe(1);
+    expect(r.terms[1].counts.scouts.total).toBe(0);
+    expect(r.terms[1].movements[0].to).toBe('explorers');
+  });
+});

@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.local
+# never commit member data exports
+data/
+*.csv
+!examples/*.csv
+.DS_Store
