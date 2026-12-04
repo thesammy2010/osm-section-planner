@@ -14,6 +14,8 @@ interface Person {
   /** Term index they start in (0 for existing members, invite term for waitlist). */
   startTerm: number;
   fromWaitlist: boolean;
+  /** Term index from which they've dropped out (attrition). */
+  leftAt?: number;
   /** lastTerm[s] = last term index spent in section s (term they reach its transition age). */
   lastTerm: number[];
 }
@@ -22,12 +24,12 @@ export interface Movement {
   id: string;
   name: string;
   from: SectionKey | 'waitlist';
-  to: SectionKey | 'explorers';
+  to: SectionKey | 'explorers' | 'left';
 }
 
 export interface TermProjection {
   term: Term;
-  counts: Record<SectionKey, { continuing: number; invited: number; total: number; capacity: number; free: number }>;
+  counts: Record<SectionKey, { continuing: number; invited: number; leavers: number; total: number; capacity: number; free: number }>;
   /** Movements that take effect at the start of this term. */
   movements: Movement[];
 }
@@ -36,6 +38,8 @@ export interface ProjectionResult {
   terms: TermProjection[];
   /** Effective section of each dual-registered member, for display. */
   dualMembers: { name: string; sections: SectionKey[]; countedIn: SectionKey }[];
+  /** Members already past their section's transition age this term (counted in the next section up). */
+  overdue: Movement[];
   /** Waitlist entries that weren't invited within the horizon. */
   notInvited: WaitlistEntry[];
 }
@@ -46,6 +50,7 @@ function lastTerms(dob: string, terms: Term[], config: Config): number[] {
 
 function placementAt(p: Person, t: number): Placement {
   if (t < p.startTerm) return null;
+  if (p.leftAt !== undefined && t >= p.leftAt) return LEFT;
   for (let s = p.startSection; s < SECTIONS.length; s++) {
     if (p.lastTerm[s] >= t) return SECTIONS[s];
   }
@@ -59,7 +64,9 @@ function placementAt(p: Person, t: number): Placement {
  *  - A member registered in more than one section counts only in the highest.
  *  - A child's last term in a section is the term in which they reach that
  *    section's transition age; they move up at the start of the next term.
- *  - Everyone is assumed to move up (no drop-outs).
+ *  - Attrition: `leavers(t, section)` young people leave that section at the
+ *    start of term t. We remove the oldest (closest to moving up), as that's
+ *    when most leave. Their space is then offered to the waitlist.
  *  - If `fillFromWaitlist`, free spaces each term are offered to waitlist
  *    children who are the right age for that section, oldest-on-list first.
  *    Invited children then move up like everyone else.
@@ -70,6 +77,7 @@ export function project(
   terms: Term[],
   config: Config,
   fillFromWaitlist: boolean,
+  leavers: (termIndex: number, section: SectionKey) => number = () => 0,
 ): ProjectionResult {
   const people: Person[] = [];
   const dualMembers: ProjectionResult['dualMembers'] = [];
@@ -93,6 +101,16 @@ export function project(
   for (let t = 0; t < terms.length; t++) {
     const term = terms[t];
     const occupancy = (s: SectionKey) => people.filter((p) => placementAt(p, t) === s).length;
+    const leaverCount = {} as Record<SectionKey, number>;
+
+    for (const s of SECTIONS) {
+      const candidates = people
+        .filter((p) => placementAt(p, t) === s)
+        .sort((a, b) => a.dob.localeCompare(b.dob));
+      const n = Math.min(Math.max(0, Math.floor(leavers(t, s))), candidates.length);
+      for (const p of candidates.slice(0, n)) p.leftAt = t;
+      leaverCount[s] = n;
+    }
 
     if (fillFromWaitlist) {
       for (const s of SECTIONS) {
@@ -118,6 +136,10 @@ export function project(
     for (const p of people) {
       const now = placementAt(p, t);
       const before = t === 0 ? (p.fromWaitlist ? null : now) : placementAt(p, t - 1);
+      if (p.leftAt === t && before !== null && before !== LEFT) {
+        movements.push({ id: p.id, name: p.name, from: before, to: 'left' });
+        continue;
+      }
       if (now === before || now === null) continue;
       if (before === null) {
         if (p.fromWaitlist) movements.push({ id: p.id, name: p.name, from: 'waitlist', to: now as SectionKey });
@@ -133,6 +155,7 @@ export function project(
       counts[s] = {
         continuing: here.length - invited,
         invited,
+        leavers: leaverCount[s],
         total: here.length,
         capacity: config[s].capacity,
         free: config[s].capacity - here.length,
@@ -141,8 +164,18 @@ export function project(
     result.push({ term, counts, movements });
   }
 
+  const overdue: Movement[] = [];
+  for (const p of people) {
+    if (p.fromWaitlist) continue;
+    const now = placementAt(p, 0);
+    if (now !== SECTIONS[p.startSection] && now !== null) {
+      overdue.push({ id: p.id, name: p.name, from: SECTIONS[p.startSection], to: now === LEFT ? (p.leftAt === 0 ? 'left' : 'explorers') : now });
+    }
+  }
+
   return {
     terms: result,
+    overdue,
     dualMembers,
     notInvited: queue.filter((w) => !invitedIds.has(w.id)),
   };

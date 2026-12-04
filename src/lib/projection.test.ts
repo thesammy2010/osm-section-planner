@@ -50,4 +50,21 @@ describe('project', () => {
     expect(r.terms[1].counts.scouts.total).toBe(0);
     expect(r.terms[1].movements[0].to).toBe('explorers');
   });
+
+  it('removes leavers (oldest first) and offers their space to the waitlist', () => {
+    const cfg = { ...DEFAULT_CONFIG, cubs: { ...DEFAULT_CONFIG.cubs, capacity: 2 } };
+    const members: Member[] = [
+      { id: 'old', name: 'Old', dob: '2017-01-01', sections: ['cubs'] },
+      { id: 'young', name: 'Young', dob: '2018-03-01', sections: ['cubs'] },
+    ];
+    const waitlist = [{ id: 'w', name: 'W', dob: '2018-01-01', joined: '2024-01-01' }];
+    const r = project(members, waitlist, terms, cfg, true, (t, s) => (t === 1 && s === 'cubs' ? 1 : 0));
+    expect(r.terms[0].counts.cubs.total).toBe(2);
+    expect(r.terms[1].counts.cubs.leavers).toBe(1);
+    expect(r.terms[1].movements).toContainEqual({ id: 'old', name: 'Old', from: 'cubs', to: 'left' });
+    expect(r.terms[1].movements).toContainEqual({ id: 'w', name: 'W', from: 'waitlist', to: 'cubs' });
+    expect(r.terms[1].counts.cubs.total).toBe(2);
+    // A leaver doesn't later turn up in Scouts.
+    expect(r.terms.flatMap((t) => t.movements).filter((m) => m.id === 'old' && m.to === 'scouts')).toEqual([]);
+  });
 });

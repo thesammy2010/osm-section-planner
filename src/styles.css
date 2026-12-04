@@ -29,3 +29,13 @@ td.over { background: #fdecea; color: #a93226; }
 td.space { background: #eaf6ee; color: #1e7b45; }
 ul.moves { list-style: none; margin: 0; padding: 0; }
 details summary { cursor: pointer; }
+.title-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.auth { display: flex; gap: 10px; align-items: center; }
+a.button { text-decoration: none; color: inherit; }
+.button.primary { background: #4b6cb7; color: #fff; border-color: #4b6cb7; }
+.spacer { flex: 1; }
+.export-only { display: none; }
+td .leavers { margin-top: 4px; color: #6b7385; }
+td .leavers input { width: 40px; padding: 1px 3px; font-size: 0.8rem; }
+td .leavers input.overridden { border-color: #4b6cb7; font-weight: 600; }
+button:disabled { opacity: 0.5; cursor: default; }

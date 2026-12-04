@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "osm-section-planner",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "not_found_handling": "single-page-application",
+    // Only these paths run the Worker; everything else is a static asset.
+    "run_worker_first": ["/auth/*", "/osm/*"]
+  },
+  // Custom domain: managed in the terraform repo, not here.
+  // Secrets (wrangler secret put): OSM_CLIENT_ID, OSM_CLIENT_SECRET, SESSION_SECRET
+  "vars": { "OSM_SCOPE": "section:member:read" }
+}

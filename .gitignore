@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-snapshot
 .env
 .env.local
 # never commit member data exports
@@ -7,3 +8,5 @@ data/
 *.csv
 !examples/*.csv
 .DS_Store
+.wrangler/
+.dev.vars

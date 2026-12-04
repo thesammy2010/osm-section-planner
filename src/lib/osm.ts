@@ -16,17 +16,21 @@ interface OsmSection {
   terms?: OsmTerm[];
 }
 
+export class NotSignedInError extends Error {
+  constructor() { super('Not signed in to OSM'); }
+}
+
+export async function isSignedIn(): Promise<boolean> {
+  const res = await fetch('/auth/me');
+  return res.ok && ((await res.json()) as { loggedIn: boolean }).loggedIn;
+}
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`/osm${path}`);
+  if (res.status === 401) throw new NotSignedInError();
   const text = await res.text();
   if (!res.ok) throw new Error(`OSM ${path} → ${res.status}: ${text.slice(0, 300)}`);
   return JSON.parse(text) as T;
-}
-
-/** Sections (with their terms) the OAuth app's user can access. */
-export async function getSections(): Promise<OsmSection[]> {
-  const json = await get<{ data: { sections: OsmSection[] } }>('/oauth/resource');
-  return json.data.sections ?? [];
 }
 
 function currentTerm(section: OsmSection, today: string): OsmTerm | undefined {
@@ -58,6 +62,7 @@ async function getMembers(section: OsmSection, termId: string | number): Promise
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ section_id: String(section.section_id), term_id: String(termId) }),
   });
+  if (res.status === 401) throw new NotSignedInError();
   const text = await res.text();
   if (!res.ok) throw new Error(`OSM members grid (${section.section_name}) → ${res.status}: ${text.slice(0, 300)}`);
   const json = JSON.parse(text) as { data?: Record<string, OsmMemberRow> | [] };
@@ -74,9 +79,10 @@ export interface OsmImport {
   log: string[];
 }
 
-export async function importFromOsm(today: string): Promise<OsmImport> {
+export async function importFromOsm(today: string): Promise<OsmImport & { userName: string }> {
   const log: string[] = [];
-  const sections = await getSections();
+  const resource = await get<{ data: { full_name?: string; sections: OsmSection[] } }>('/oauth/resource');
+  const sections = resource.data.sections ?? [];
   const byId = new Map<string, Member>();
   const waitlist: WaitlistEntry[] = [];
 
@@ -118,6 +124,7 @@ export async function importFromOsm(today: string): Promise<OsmImport> {
   if (noJoin) log.push(`${noJoin} waitlist entries had no joined date; they're ordered after everyone else, oldest child first`);
 
   return {
+    userName: resource.data.full_name ?? '',
     members: [...byId.values()],
     waitlist: filtered,
     log,

@@ -17,10 +17,23 @@ people can be invited from the waiting list.
 - Someone registered in two sections (kept in the lower one for badges) is counted **only in the higher section**.
 - Waitlist: free spaces each term go to children who are old enough for that section, in waiting-list join order.
   Invited children then move up like everyone else, so you can see the knock-on effect on Cubs and Scouts.
-- It assumes nobody drops out.
+- Attrition: set average leavers per term for each section (0.5 = one every other term), or override single terms in the table.
+  Leavers are taken from the oldest in the section, and their space is offered to the waitlist.
+- Anyone already past their section's transition age is counted in the next section up, and listed.
 
 Section ranges and capacities are in `src/lib/types.ts`. Capacities can also be changed in the UI.
 Term dates are approximate English school terms (`src/lib/terms.ts`).
+
+## Share a snapshot (no hosting needed)
+
+```sh
+npm run snapshot               # data/section-planner-<date>.html, with names
+npm run snapshot -- --no-names # numbers only, names replaced with "Cub 3" etc.
+```
+
+This writes one self-contained HTML file with the OSM data built in. It uses the app's client credentials from `.env`.
+Anyone can open it in a browser, no login needed, and change capacity and leavers.
+**The file with names contains children's names and dates of birth. Share it with leaders only, privately.**
 
 ## Run
 
