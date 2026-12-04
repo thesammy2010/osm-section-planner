@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, LabelList, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { parseCsv } from './lib/csv';
 import { toISO } from './lib/dates';
 import { demoData } from './lib/demo';
@@ -42,6 +42,8 @@ function usePersisted<T>(key: string, initial: T) {
 }
 
 /** Spread a fractional rate over terms, e.g. 0.5/term → 0, 1, 0, 1… (never in the current term). */
+const hideZero = (v: unknown) => (v ? String(v) : '');
+
 function defaultLeavers(rate: number, t: number): number {
   return t === 0 ? 0 : Math.floor(t * rate) - Math.floor((t - 1) * rate);
 }
@@ -125,6 +127,7 @@ export default function App() {
       Boys: t.counts[s].byGender.boy,
       Girls: t.counts[s].byGender.girl,
       'Not recorded': t.counts[s].byGender.other,
+      total: t.counts[s].total,
     }));
   const anyUnrecorded = result.terms.some((t) => SECTIONS.some((s) => t.counts[s].byGender.other > 0));
 
@@ -213,25 +216,26 @@ export default function App() {
           <section className="panel" key={s}>
             <h2>{config[s].label} <span className="muted">capacity {config[s].capacity}</span></h2>
             <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={chartData(s)} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <BarChart data={chartData(s)} margin={{ top: 18, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="term" tick={{ fontSize: 11 }} interval={0} angle={-35} textAnchor="end" height={60} />
                 <YAxis allowDecimals={false} />
                 <Tooltip />
                 <Legend />
                 <ReferenceLine y={config[s].capacity} stroke="#c0392b" strokeDasharray="4 4" label={{ value: 'capacity', position: 'insideTopRight', fontSize: 11 }} />
-                {split.by === 'gender' ? (
-                  <>
-                    <Bar dataKey="Boys" stackId="a" fill={COLORS.boy} isAnimationActive={false} />
-                    <Bar dataKey="Girls" stackId="a" fill={COLORS.girl} isAnimationActive={false} />
-                    {anyUnrecorded && <Bar dataKey="Not recorded" stackId="a" fill={COLORS.other} isAnimationActive={false} />}
-                  </>
-                ) : (
-                  <>
-                    <Bar dataKey="Continuing" stackId="a" fill={COLORS.continuing} isAnimationActive={false} />
-                    <Bar dataKey="From waitlist" stackId="a" fill={COLORS.invited} isAnimationActive={false} />
-                  </>
-                )}
+                {(split.by === 'gender'
+                  ? [['Boys', COLORS.boy], ['Girls', COLORS.girl], ...(anyUnrecorded ? [['Not recorded', COLORS.other]] : [])]
+                  : [['Continuing', COLORS.continuing], ['From waitlist', COLORS.invited]]
+                ).map(([key, color], i, all) => (
+                  <Bar key={key} dataKey={key} stackId="a" fill={color} isAnimationActive={false}>
+                    {/* Each segment's own count, so stacked bars aren't misread. */}
+                    <LabelList dataKey={key} position="center" fill="#fff" fontSize={11} formatter={hideZero} />
+                    {/* Total, drawn on whichever segment is topmost for that term (later ones may be 0). */}
+                    <LabelList position="top" fill="#1d2330" fontSize={11} fontWeight={600}
+                      valueAccessor={(entry: { payload: Record<string, number> }) =>
+                        entry.payload[key] > 0 && all.slice(i + 1).every(([k]) => !entry.payload[k]) ? entry.payload.total : ''} />
+                  </Bar>
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </section>
