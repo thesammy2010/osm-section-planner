@@ -33,6 +33,8 @@ export interface TermProjection {
   counts: Record<SectionKey, {
     continuing: number; invited: number; leavers: number; total: number; capacity: number; free: number;
     byGender: Record<Gender, number>;
+    /** Of byGender, how many were invited from the waitlist. */
+    invitedByGender: Record<Gender, number>;
   }>;
   /** Movements that take effect at the start of this term. */
   movements: Movement[];
@@ -161,6 +163,7 @@ export function project(
         invited,
         leavers: leaverCount[s],
         byGender: Object.fromEntries(GENDERS.map((g) => [g, here.filter((p) => p.gender === g).length])) as Record<Gender, number>,
+        invitedByGender: Object.fromEntries(GENDERS.map((g) => [g, here.filter((p) => p.fromWaitlist && p.gender === g).length])) as Record<Gender, number>,
         total: here.length,
         capacity: config[s].capacity,
         free: config[s].capacity - here.length,

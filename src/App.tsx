@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { parseCsv } from './lib/csv';
-import { toISO } from './lib/dates';
+import { ageInMonths, toISO } from './lib/dates';
 import { demoData } from './lib/demo';
 import { importFromOsm, isSignedIn, NotSignedInError } from './lib/osm';
 import { project, type Movement } from './lib/projection';
@@ -11,8 +11,15 @@ import { DEFAULT_CONFIG, SECTIONS, type Config, type Member, type SectionKey, ty
 
 const TODAY = toISO(new Date());
 const ALL_TERMS = generateSchoolTerms(new Date().getUTCFullYear() - 1, 8);
-const COLORS = { continuing: '#4b6cb7', invited: '#e8a33d', boy: '#3b7dd8', girl: '#c2569b', other: '#a0a6b3' };
-type Split = 'gender' | 'waitlist';
+/** Bar segments, bottom to top. Waitlist invites use a lighter shade of the same colour. */
+const SEGMENTS = [
+  { key: 'Boys', color: '#3b7dd8', text: '#fff' },
+  { key: 'Girls', color: '#c2569b', text: '#fff' },
+  { key: 'Not recorded', color: '#8a909c', text: '#fff' },
+  { key: 'Boys from waitlist', color: '#a9c8f0', text: '#1d2330' },
+  { key: 'Girls from waitlist', color: '#eab3d4', text: '#1d2330' },
+  { key: 'Not recorded from waitlist', color: '#cfd3da', text: '#1d2330' },
+] as const;
 const LOGIN_ERRORS: Record<string, string> = {
   denied: 'OSM sign-in was cancelled.',
   state: 'Sign-in expired or was tampered with. Please try again.',
@@ -42,6 +49,23 @@ function usePersisted<T>(key: string, initial: T) {
 }
 
 /** Spread a fractional rate over terms, e.g. 0.5/term → 0, 1, 0, 1… (never in the current term). */
+/** Waiting list counts by gender × the section their age fits today. */
+function waitlistBreakdown(waitlist: WaitlistEntry[], config: Config, today: string) {
+  const columns = ['Too young', ...SECTIONS.map((s) => config[s].label), 'Too old'];
+  const bucket = (w: WaitlistEntry) => {
+    const age = ageInMonths(w.dob, today);
+    if (age < config.beavers.minMonths) return 0;
+    const i = SECTIONS.findIndex((s) => age < config[s].maxMonths);
+    return i === -1 ? columns.length - 1 : i + 1;
+  };
+  const rows = (['boy', 'girl', 'other'] as const).map((g) => {
+    const cells = columns.map(() => 0);
+    for (const w of waitlist) if (w.gender === g) cells[bucket(w)]++;
+    return { label: g === 'boy' ? 'Boys' : g === 'girl' ? 'Girls' : 'Not recorded', cells, total: cells.reduce((a, b) => a + b, 0) };
+  });
+  return { columns, rows };
+}
+
 const hideZero = (v: unknown) => (v ? String(v) : '');
 
 function defaultLeavers(rate: number, t: number): number {
@@ -61,7 +85,6 @@ export default function App() {
   const [horizon, setHorizon] = useState(9);
   const [fill, setFill] = useState(true);
   const [hideNames, setHideNames] = useState(false);
-  const [split, setSplit] = usePersisted<{ by: Split }>('planner.split', { by: 'gender' });
   const mainRef = useRef<HTMLElement>(null);
 
   const terms = useMemo(() => upcomingTerms(ALL_TERMS, TODAY, horizon), [horizon]);
@@ -120,16 +143,23 @@ export default function App() {
   }
 
   const chartData = (s: SectionKey) =>
-    result.terms.map((t) => ({
-      term: t.term.name,
-      Continuing: t.counts[s].continuing,
-      'From waitlist': t.counts[s].invited,
-      Boys: t.counts[s].byGender.boy,
-      Girls: t.counts[s].byGender.girl,
-      'Not recorded': t.counts[s].byGender.other,
-      total: t.counts[s].total,
-    }));
-  const anyUnrecorded = result.terms.some((t) => SECTIONS.some((s) => t.counts[s].byGender.other > 0));
+    result.terms.map((t) => {
+      const c = t.counts[s];
+      return {
+        term: t.term.name,
+        Boys: c.byGender.boy - c.invitedByGender.boy,
+        Girls: c.byGender.girl - c.invitedByGender.girl,
+        'Not recorded': c.byGender.other - c.invitedByGender.other,
+        'Boys from waitlist': c.invitedByGender.boy,
+        'Girls from waitlist': c.invitedByGender.girl,
+        'Not recorded from waitlist': c.invitedByGender.other,
+        total: c.total,
+      } as Record<string, number | string>;
+    });
+  // Only draw segments that are non-zero somewhere, so the legend stays short.
+  const segments = SEGMENTS.filter((seg) =>
+    SECTIONS.some((s) => chartData(s).some((d) => (d[seg.key] as number) > 0)) || seg.key === 'Boys' || seg.key === 'Girls');
+  const waitlistNow = waitlistBreakdown(data.waitlist, config, TODAY);
 
   const settingsSummary = SECTIONS.map((s) => `${config[s].label} ${config[s].capacity}` + (attrition[s] ? ` (−${attrition[s]}/term)` : '')).join(' · ');
 
@@ -149,7 +179,7 @@ export default function App() {
         <p className="muted">Projected numbers per term for Beavers, Cubs and Scouts, and how many to invite from the waiting list.</p>
         <p className="export-only muted">
           Snapshot taken {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} ·
-          capacity {settingsSummary} · {fill ? 'spaces filled from waitlist' : 'no waitlist invites'} · bars split by {split.by === 'gender' ? 'boys / girls' : 'existing / from waitlist'}
+          capacity {settingsSummary} · {fill ? 'spaces filled from waitlist' : 'no waitlist invites'}
         </p>
       </header>
 
@@ -196,12 +226,7 @@ export default function App() {
         <div className="row">
           <label>Terms ahead <input type="number" min={1} max={18} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></label>
           <label><input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} /> Fill spaces from waitlist</label>
-          <label>Split bars by{' '}
-            <select value={split.by} onChange={(e) => setSplit({ by: e.target.value as Split })}>
-              <option value="gender">Boys / girls</option>
-              <option value="waitlist">Existing / from waitlist</option>
-            </select>
-          </label>
+
           <span className="spacer" />
           {!EMBEDDED && <>
           <label><input type="checkbox" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} /> Numbers only (no names)</label>
@@ -221,19 +246,16 @@ export default function App() {
                 <XAxis dataKey="term" tick={{ fontSize: 11 }} interval={0} angle={-35} textAnchor="end" height={60} />
                 <YAxis allowDecimals={false} />
                 <Tooltip />
-                <Legend />
+                <Legend itemSorter={(item) => SEGMENTS.findIndex((seg) => seg.key === item.dataKey)} />
                 <ReferenceLine y={config[s].capacity} stroke="#c0392b" strokeDasharray="4 4" label={{ value: 'capacity', position: 'insideTopRight', fontSize: 11 }} />
-                {(split.by === 'gender'
-                  ? [['Boys', COLORS.boy], ['Girls', COLORS.girl], ...(anyUnrecorded ? [['Not recorded', COLORS.other]] : [])]
-                  : [['Continuing', COLORS.continuing], ['From waitlist', COLORS.invited]]
-                ).map(([key, color], i, all) => (
+                {segments.map(({ key, color, text }, i, all) => (
                   <Bar key={key} dataKey={key} stackId="a" fill={color} isAnimationActive={false}>
                     {/* Each segment's own count, so stacked bars aren't misread. */}
-                    <LabelList dataKey={key} position="center" fill="#fff" fontSize={11} formatter={hideZero} />
+                    <LabelList dataKey={key} position="center" fill={text} fontSize={11} formatter={hideZero} />
                     {/* Total, drawn on whichever segment is topmost for that term (later ones may be 0). */}
                     <LabelList position="top" fill="#1d2330" fontSize={11} fontWeight={600}
                       valueAccessor={(entry: { payload: Record<string, number> }) =>
-                        entry.payload[key] > 0 && all.slice(i + 1).every(([k]) => !entry.payload[k]) ? entry.payload.total : ''} />
+                        entry.payload[key] > 0 && all.slice(i + 1).every((seg) => !entry.payload[seg.key]) ? entry.payload.total : ''} />
                   </Bar>
                 ))}
               </BarChart>
@@ -296,6 +318,21 @@ export default function App() {
           Leavers are taken from the oldest in the section, and their space is offered to the waitlist.
           Term dates are approximate school terms. "Free" spaces left after waitlist invites mean nobody on the list is the right age.
         </p>
+      </section>
+
+      <section className="panel">
+        <h2>Waiting list now <span className="muted">{data.waitlist.length} children</span></h2>
+        <table className="compact">
+          <thead>
+            <tr><th></th>{waitlistNow.columns.map((c) => <th key={c}>{c}</th>)}<th>Total</th></tr>
+          </thead>
+          <tbody>
+            {waitlistNow.rows.filter((r) => r.label !== 'Not recorded' || r.total > 0).map((r) => (
+              <tr key={r.label}><td><strong>{r.label}</strong></td>{r.cells.map((n, i) => <td key={i}>{n || '–'}</td>)}<td><strong>{r.total}</strong></td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted small">By the section their age fits today. Lighter bar segments in the charts above are children invited from this list.</p>
       </section>
 
       <div className="charts two names">

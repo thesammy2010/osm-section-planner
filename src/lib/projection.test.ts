@@ -78,5 +78,6 @@ describe('project', () => {
       { id: '3', name: 'C', dob: '2019-04-10', gender: 'girl', sections: ['beavers'] },
     ], [], terms, DEFAULT_CONFIG, false);
     expect(r.terms[0].counts.beavers.byGender).toEqual({ boy: 1, girl: 2, other: 0 });
+    expect(r.terms[0].counts.beavers.invitedByGender).toEqual({ boy: 0, girl: 0, other: 0 });
   });
 });
