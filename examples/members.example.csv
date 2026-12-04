@@ -1,8 +1,8 @@
-id,name,dob,section,joined
-1,Alex B,2019-03-14,beavers,
-2,Sam C,2018-10-02,beavers,
-2,Sam C,2018-10-02,cubs,
-3,Jo D,2016-01-20,cubs,
-4,Kit E,2013-06-30,scouts,
-w1,Riley F,2020-05-11,waiting,2024-02-01
-w2,Ash G,2021-09-03,waiting,2023-11-15
+id,name,dob,section,joined,gender
+1,Alex B,2019-03-14,beavers,,female
+2,Sam C,2018-10-02,beavers,,male
+2,Sam C,2018-10-02,cubs,,male
+3,Jo D,2016-01-20,cubs,,female
+4,Kit E,2013-06-30,scouts,,male
+w1,Riley F,2020-05-11,waiting,2024-02-01,female
+w2,Ash G,2021-09-03,waiting,2023-11-15,male

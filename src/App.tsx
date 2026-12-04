@@ -11,7 +11,8 @@ import { DEFAULT_CONFIG, SECTIONS, type Config, type Member, type SectionKey, ty
 
 const TODAY = toISO(new Date());
 const ALL_TERMS = generateSchoolTerms(new Date().getUTCFullYear() - 1, 8);
-const COLORS = { continuing: '#4b6cb7', invited: '#e8a33d' };
+const COLORS = { continuing: '#4b6cb7', invited: '#e8a33d', boy: '#3b7dd8', girl: '#c2569b', other: '#a0a6b3' };
+type Split = 'gender' | 'waitlist';
 const LOGIN_ERRORS: Record<string, string> = {
   denied: 'OSM sign-in was cancelled.',
   state: 'Sign-in expired or was tampered with. Please try again.',
@@ -58,6 +59,7 @@ export default function App() {
   const [horizon, setHorizon] = useState(9);
   const [fill, setFill] = useState(true);
   const [hideNames, setHideNames] = useState(false);
+  const [split, setSplit] = usePersisted<{ by: Split }>('planner.split', { by: 'gender' });
   const mainRef = useRef<HTMLElement>(null);
 
   const terms = useMemo(() => upcomingTerms(ALL_TERMS, TODAY, horizon), [horizon]);
@@ -116,7 +118,15 @@ export default function App() {
   }
 
   const chartData = (s: SectionKey) =>
-    result.terms.map((t) => ({ term: t.term.name, Continuing: t.counts[s].continuing, 'From waitlist': t.counts[s].invited }));
+    result.terms.map((t) => ({
+      term: t.term.name,
+      Continuing: t.counts[s].continuing,
+      'From waitlist': t.counts[s].invited,
+      Boys: t.counts[s].byGender.boy,
+      Girls: t.counts[s].byGender.girl,
+      'Not recorded': t.counts[s].byGender.other,
+    }));
+  const anyUnrecorded = result.terms.some((t) => SECTIONS.some((s) => t.counts[s].byGender.other > 0));
 
   const settingsSummary = SECTIONS.map((s) => `${config[s].label} ${config[s].capacity}` + (attrition[s] ? ` (−${attrition[s]}/term)` : '')).join(' · ');
 
@@ -136,7 +146,7 @@ export default function App() {
         <p className="muted">Projected numbers per term for Beavers, Cubs and Scouts, and how many to invite from the waiting list.</p>
         <p className="export-only muted">
           Snapshot taken {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} ·
-          capacity {settingsSummary} · {fill ? 'spaces filled from waitlist' : 'no waitlist invites'}
+          capacity {settingsSummary} · {fill ? 'spaces filled from waitlist' : 'no waitlist invites'} · bars split by {split.by === 'gender' ? 'boys / girls' : 'existing / from waitlist'}
         </p>
       </header>
 
@@ -183,6 +193,12 @@ export default function App() {
         <div className="row">
           <label>Terms ahead <input type="number" min={1} max={18} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></label>
           <label><input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} /> Fill spaces from waitlist</label>
+          <label>Split bars by{' '}
+            <select value={split.by} onChange={(e) => setSplit({ by: e.target.value as Split })}>
+              <option value="gender">Boys / girls</option>
+              <option value="waitlist">Existing / from waitlist</option>
+            </select>
+          </label>
           <span className="spacer" />
           {!EMBEDDED && <>
           <label><input type="checkbox" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} /> Numbers only (no names)</label>
@@ -204,8 +220,18 @@ export default function App() {
                 <Tooltip />
                 <Legend />
                 <ReferenceLine y={config[s].capacity} stroke="#c0392b" strokeDasharray="4 4" label={{ value: 'capacity', position: 'insideTopRight', fontSize: 11 }} />
-                <Bar dataKey="Continuing" stackId="a" fill={COLORS.continuing} isAnimationActive={false} />
-                <Bar dataKey="From waitlist" stackId="a" fill={COLORS.invited} isAnimationActive={false} />
+                {split.by === 'gender' ? (
+                  <>
+                    <Bar dataKey="Boys" stackId="a" fill={COLORS.boy} isAnimationActive={false} />
+                    <Bar dataKey="Girls" stackId="a" fill={COLORS.girl} isAnimationActive={false} />
+                    {anyUnrecorded && <Bar dataKey="Not recorded" stackId="a" fill={COLORS.other} isAnimationActive={false} />}
+                  </>
+                ) : (
+                  <>
+                    <Bar dataKey="Continuing" stackId="a" fill={COLORS.continuing} isAnimationActive={false} />
+                    <Bar dataKey="From waitlist" stackId="a" fill={COLORS.invited} isAnimationActive={false} />
+                  </>
+                )}
               </BarChart>
             </ResponsiveContainer>
           </section>
@@ -237,6 +263,10 @@ export default function App() {
                       <td key={s} className={c.free < 0 ? 'over' : c.free > 0 ? 'space' : ''}>
                         {c.total}/{c.capacity}
                         <div className="small">{c.free < 0 ? `${-c.free} over` : c.free > 0 ? `${c.free} free` : 'full'}</div>
+                        <div className="small gender">
+                          {c.byGender.boy} {c.byGender.boy === 1 ? 'boy' : 'boys'} · {c.byGender.girl} {c.byGender.girl === 1 ? 'girl' : 'girls'}
+                          {c.byGender.other > 0 && ` · ${c.byGender.other} n/r`}
+                        </div>
                         {i > 0 && (
                           <div className="small leavers">
                             <label className="no-export" title="Leavers at the start of this term. Clear to use the default.">

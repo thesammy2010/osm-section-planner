@@ -39,3 +39,5 @@ td .leavers { margin-top: 4px; color: #6b7385; }
 td .leavers input { width: 40px; padding: 1px 3px; font-size: 0.8rem; }
 td .leavers input.overridden { border-color: #4b6cb7; font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: default; }
+td .gender { color: #6b7385; }
+select { font: inherit; padding: 3px; }

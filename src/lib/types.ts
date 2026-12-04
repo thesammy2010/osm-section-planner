@@ -24,11 +24,23 @@ export interface Term {
   end: string;
 }
 
+export type Gender = 'boy' | 'girl' | 'other';
+export const GENDERS: Gender[] = ['boy', 'girl', 'other'];
+
+/** Map OSM / CSV gender values. Anything not clearly male/female (blank, other, prefer not to say) is 'other'. */
+export function parseGender(v: unknown): Gender {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (['male', 'm', 'boy'].includes(s)) return 'boy';
+  if (['female', 'f', 'girl'].includes(s)) return 'girl';
+  return 'other';
+}
+
 /** A young person as loaded from OSM / CSV. */
 export interface Member {
   id: string;
   name: string;
   dob: string; // ISO yyyy-mm-dd
+  gender: Gender;
   /** Every section they're registered in. Dual members are counted in the highest. */
   sections: SectionKey[];
 }
@@ -37,6 +49,7 @@ export interface WaitlistEntry {
   id: string;
   name: string;
   dob: string;
+  gender: Gender;
   /** Date they joined the waiting list — used for invite order. */
   joined: string;
 }

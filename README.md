@@ -19,6 +19,7 @@ people can be invited from the waiting list.
   Invited children then move up like everyone else, so you can see the knock-on effect on Cubs and Scouts.
 - Attrition: set average leavers per term for each section (0.5 = one every other term), or override single terms in the table.
   Leavers are taken from the oldest in the section, and their space is offered to the waitlist.
+- Charts can be split by boys / girls (from the OSM core "Gender" field) or by existing / from waitlist.
 - Anyone already past their section's transition age is counted in the next section up, and listed.
 
 Section ranges and capacities are in `src/lib/types.ts`. Capacities can also be changed in the UI.

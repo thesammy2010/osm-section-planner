@@ -1,6 +1,6 @@
 import { addMonths, ageInMonths } from './dates';
 import { termIndexAt } from './terms';
-import { SECTIONS, type Config, type Member, type SectionKey, type Term, type WaitlistEntry } from './types';
+import { GENDERS, SECTIONS, type Config, type Gender, type Member, type SectionKey, type Term, type WaitlistEntry } from './types';
 
 const LEFT = 'left' as const; // moved on to Explorers / aged out
 type Placement = SectionKey | typeof LEFT | null; // null = not joined yet
@@ -9,6 +9,7 @@ interface Person {
   id: string;
   name: string;
   dob: string;
+  gender: Gender;
   /** Section index they start in (effective section). */
   startSection: number;
   /** Term index they start in (0 for existing members, invite term for waitlist). */
@@ -29,7 +30,10 @@ export interface Movement {
 
 export interface TermProjection {
   term: Term;
-  counts: Record<SectionKey, { continuing: number; invited: number; leavers: number; total: number; capacity: number; free: number }>;
+  counts: Record<SectionKey, {
+    continuing: number; invited: number; leavers: number; total: number; capacity: number; free: number;
+    byGender: Record<Gender, number>;
+  }>;
   /** Movements that take effect at the start of this term. */
   movements: Movement[];
 }
@@ -89,7 +93,7 @@ export function project(
       dualMembers.push({ name: m.name, sections: m.sections, countedIn: SECTIONS[startSection] });
     }
     people.push({
-      id: m.id, name: m.name, dob: m.dob, startSection, startTerm: 0,
+      id: m.id, name: m.name, dob: m.dob, gender: m.gender, startSection, startTerm: 0,
       fromWaitlist: false, lastTerm: lastTerms(m.dob, terms, config),
     });
   }
@@ -124,7 +128,7 @@ export function project(
           if (age < config[s].minMonths || last[si] < t) continue;
           invitedIds.add(w.id);
           people.push({
-            id: w.id, name: w.name, dob: w.dob, startSection: si, startTerm: t,
+            id: w.id, name: w.name, dob: w.dob, gender: w.gender, startSection: si, startTerm: t,
             fromWaitlist: true, lastTerm: last,
           });
           free--;
@@ -156,6 +160,7 @@ export function project(
         continuing: here.length - invited,
         invited,
         leavers: leaverCount[s],
+        byGender: Object.fromEntries(GENDERS.map((g) => [g, here.filter((p) => p.gender === g).length])) as Record<Gender, number>,
         total: here.length,
         capacity: config[s].capacity,
         free: config[s].capacity - here.length,

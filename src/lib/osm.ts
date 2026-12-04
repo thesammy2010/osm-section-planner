@@ -1,4 +1,4 @@
-import type { Member, SectionKey, WaitlistEntry } from './types';
+import { parseGender, type Member, type SectionKey, type WaitlistEntry } from './types';
 
 /**
  * OSM API client. Calls go via the dev-server proxy at /osm (see vite.config.ts).
@@ -50,6 +50,8 @@ interface OsmMemberRow {
   joined?: string;
   patrol_id: number;
   active: boolean;
+  /** Added by the proxy from custom_data (see stripContactDetails). */
+  gender?: string;
 }
 
 /** OSM puts adults in pseudo-patrols in every section. */
@@ -106,13 +108,14 @@ export async function importFromOsm(today: string): Promise<OsmImport & { userNa
       const id = String(r.member_id);
       const name = `${r.first_name} ${r.last_name}`.trim();
       const dob = r.date_of_birth.slice(0, 10);
+      const gender = parseGender(r.gender);
       if (type === 'waiting') {
-        waitlist.push({ id, name, dob, joined: (r.started || r.joined || '9999-12-31').slice(0, 10) });
+        waitlist.push({ id, name, dob, gender, joined: (r.started || r.joined || '9999-12-31').slice(0, 10) });
       } else {
         // member_id is the same across sections → dual membership.
         const existing = byId.get(id);
         if (existing) existing.sections.push(type as SectionKey);
-        else byId.set(id, { id, name, dob, sections: [type as SectionKey] });
+        else byId.set(id, { id, name, dob, gender, sections: [type as SectionKey] });
       }
     }
   }

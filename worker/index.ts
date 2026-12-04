@@ -144,14 +144,21 @@ async function proxy(request: Request, url: URL, env: Env): Promise<Response> {
   return new Response(body, { status: upstream.status, headers });
 }
 
+/** OSM core field "Gender" lives at custom_data[7][34] in the members grid. */
+const GENDER_GROUP = '7';
+const GENDER_COLUMN = '34';
+
 /**
  * The members grid returns every member's full contact details (custom_data).
- * The planner only needs name / DOB / dates / patrol, so drop the rest here.
+ * The planner only needs name / DOB / gender / dates / patrol, so drop the rest
+ * here. Gender is lifted out to a top-level `gender` field.
  */
 export function stripContactDetails(body: string): string {
   try {
     const parsed = JSON.parse(body);
     for (const m of Object.values<Record<string, unknown>>(parsed.data ?? {})) {
+      const custom = m.custom_data as Record<string, Record<string, unknown>> | undefined;
+      m.gender = custom?.[GENDER_GROUP]?.[GENDER_COLUMN] ?? '';
       delete m.custom_data;
       delete m._filterString;
     }
