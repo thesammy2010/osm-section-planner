@@ -1,4 +1,4 @@
-export function LoginScreen({ error }: { error?: string }) {
+export function LoginScreen({ error, devAvailable }: { error?: string; devAvailable?: boolean }) {
   return (
     <div className="login">
       <div className="login-card">
@@ -16,6 +16,11 @@ export function LoginScreen({ error }: { error?: string }) {
         </p>
         {error && <p className="login-error" role="alert">{error}</p>}
         <a className="button primary large" href="/auth/login">Sign in with Online Scout Manager</a>
+        {devAvailable && (
+          <p className="login-dev">
+            <a className="button" href="/auth/dev">Continue with app credentials (local dev)</a>
+          </p>
+        )}
         <p className="muted small">
           You’ll be sent to OSM to sign in and allow read-only access to your sections’ members.
           You only see sections you already have access to in OSM. Nothing is stored on this site.

@@ -15,7 +15,7 @@ const LOGIN_ERRORS: Record<string, string> = {
 
 type State =
   | { kind: 'checking' }
-  | { kind: 'signed-out'; error?: string }
+  | { kind: 'signed-out'; error?: string; devAvailable?: boolean }
   | { kind: 'loading' }
   | { kind: 'ready'; data: PlannerData; log: string[]; user: string; devCredentials: boolean }
   | { kind: 'error'; message: string };
@@ -42,7 +42,9 @@ export default function App() {
     const err = new URLSearchParams(location.search).get('login_error');
     if (err) history.replaceState(null, '', '/');
     authStatus()
-      .then((a) => (a.loggedIn ? load(a.devCredentials) : setState({ kind: 'signed-out', error: err ? (LOGIN_ERRORS[err] ?? 'Sign-in failed.') : undefined })))
+      .then((a) => (a.loggedIn
+        ? load(a.devCredentials)
+        : setState({ kind: 'signed-out', devAvailable: a.devAvailable, error: err ? (LOGIN_ERRORS[err] ?? 'Sign-in failed.') : undefined })))
       .catch(() => setState({ kind: 'signed-out' }));
   }, []);
 
@@ -51,7 +53,7 @@ export default function App() {
     case 'loading':
       return <Splash>{state.kind === 'loading' ? 'Loading your sections from OSM…' : ''}</Splash>;
     case 'signed-out':
-      return <LoginScreen error={state.error} />;
+      return <LoginScreen error={state.error} devAvailable={state.devAvailable} />;
     case 'error':
       return (
         <Splash>

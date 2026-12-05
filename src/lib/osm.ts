@@ -20,10 +20,12 @@ export class NotSignedInError extends Error {
   constructor() { super('Not signed in to OSM'); }
 }
 
-export async function authStatus(): Promise<{ loggedIn: boolean; devCredentials: boolean }> {
+export interface AuthStatus { loggedIn: boolean; devCredentials: boolean; devAvailable: boolean }
+
+export async function authStatus(): Promise<AuthStatus> {
   const res = await fetch('/auth/me');
-  if (!res.ok) return { loggedIn: false, devCredentials: false };
-  return (await res.json()) as { loggedIn: boolean; devCredentials: boolean };
+  if (!res.ok) return { loggedIn: false, devCredentials: false, devAvailable: false };
+  return (await res.json()) as AuthStatus;
 }
 
 async function get<T>(path: string): Promise<T> {

@@ -17,9 +17,10 @@ export interface Env {
   /** Must match a redirect URL registered on the OSM app. Defaults to <origin>/auth/callback. */
   OSM_REDIRECT_URI?: string;
   /**
-   * Local development only: "true" lets requests to localhost use the OSM app's
-   * own client-credentials token when nobody has signed in. Ignored on any other
-   * hostname, so it can't take effect on the deployed site.
+   * Local development only: "true" adds a "Continue with app credentials" option
+   * on localhost that uses the OSM app's own client-credentials token instead of
+   * a user sign-in. Ignored on any other hostname, so it can't take effect on
+   * the deployed site.
    */
   OSM_DEV_CLIENT_CREDENTIALS?: string;
 }
@@ -32,6 +33,8 @@ interface Session {
 }
 
 const SESSION_COOKIE = 'osm_session';
+/** Set by /auth/dev on localhost: use the app's client credentials instead of a user sign-in. */
+const DEV_COOKIE = 'osm_dev';
 const STATE_COOKIE = 'osm_oauth_state';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 
@@ -50,6 +53,7 @@ export default {
         case '/auth/login': return login(url, env);
         case '/auth/callback': return await callback(request, url, env);
         case '/auth/logout': return logout(url);
+        case '/auth/dev': return devLogin(url, env);
         case '/auth/me': return await me(request, url, env);
       }
       if (url.pathname.startsWith('/osm/')) return await proxy(request, url, env);
@@ -104,12 +108,20 @@ async function callback(request: Request, url: URL, env: Env): Promise<Response>
 }
 
 function logout(url: URL): Response {
-  return new Response(null, { status: 302, headers: { Location: '/', 'Set-Cookie': cookie(url, SESSION_COOKIE, '', 0) } });
+  const headers = new Headers({ Location: '/' });
+  headers.append('Set-Cookie', cookie(url, SESSION_COOKIE, '', 0));
+  headers.append('Set-Cookie', cookie(url, DEV_COOKIE, '', 0));
+  return new Response(null, { status: 302, headers });
+}
+
+function devLogin(url: URL, env: Env): Response {
+  if (!devAllowed(env, url)) return new Response('Not found', { status: 404 });
+  return new Response(null, { status: 302, headers: { Location: '/', 'Set-Cookie': cookie(url, DEV_COOKIE, '1', 60 * 60 * 12) } });
 }
 
 async function me(request: Request, url: URL, env: Env): Promise<Response> {
   const s = await getSession(request, env, url);
-  const res = json({ loggedIn: !!s.session, devCredentials: !!s.dev });
+  const res = json({ loggedIn: !!s.session, devCredentials: !!s.dev, devAvailable: devAllowed(env, url) });
   if (s.setCookie) res.headers.append('Set-Cookie', cookie(url, SESSION_COOKIE, s.setCookie, SESSION_MAX_AGE));
   return res;
 }
@@ -181,8 +193,12 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 let devToken: Session | null = null;
 
 /** Local dev fallback: the OSM app's own client-credentials token (see OSM_DEV_CLIENT_CREDENTIALS). */
-async function devSession(env: Env, url: URL): Promise<Session | null> {
-  if (env.OSM_DEV_CLIENT_CREDENTIALS !== 'true' || !LOCAL_HOSTS.has(url.hostname)) return null;
+function devAllowed(env: Env, url: URL): boolean {
+  return env.OSM_DEV_CLIENT_CREDENTIALS === 'true' && LOCAL_HOSTS.has(url.hostname);
+}
+
+async function devSession(request: Request, env: Env, url: URL): Promise<Session | null> {
+  if (!devAllowed(env, url) || readCookie(request, DEV_COOKIE) !== '1') return null;
   if (devToken && devToken.expiresAt > Date.now() + 60_000) return devToken;
   devToken = await tokenRequest(env, { grant_type: 'client_credentials', scope: env.OSM_SCOPE || 'section:member:read' });
   return devToken;
@@ -193,7 +209,7 @@ async function getSession(request: Request, env: Env, url: URL): Promise<{ sessi
   const raw = readCookie(request, SESSION_COOKIE);
   const session = raw ? await unseal(raw, env) : null;
   if (!session) {
-    const dev = await devSession(env, url);
+    const dev = await devSession(request, env, url);
     return dev ? { session: dev, dev: true } : { session: null };
   }
   if (session.expiresAt > Date.now() + 60_000) return { session };

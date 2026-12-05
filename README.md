@@ -42,7 +42,8 @@ Term dates are approximate English school terms (`src/lib/terms.ts`).
    npm test
    ```
 
-With `OSM_DEV_CLIENT_CREDENTIALS=true` in `.env`, the app uses the OSM app's own credentials on `localhost` without signing in.
+With `OSM_DEV_CLIENT_CREDENTIALS=true` in `.env`, the sign-in screen on `localhost` also offers
+"Continue with app credentials", which uses the OSM app's own credentials instead of a user sign-in.
 It's ignored on any other hostname.
 
 ## Deploying (Cloudflare Workers)

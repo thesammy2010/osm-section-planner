@@ -136,7 +136,7 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
             {embedded ? (
               <span>Snapshot from {asOf}</span>
             ) : devCredentials ? (
-              <span title="OSM_DEV_CLIENT_CREDENTIALS is on">Local dev · app credentials</span>
+              <><span title="OSM_DEV_CLIENT_CREDENTIALS is on">Local dev · app credentials</span><a href="/auth/logout">Sign out</a></>
             ) : (
               <>{user && <span>{user}</span>}<a href="/auth/logout">Sign out</a></>
             )}

@@ -88,6 +88,7 @@ details summary { cursor: pointer; }
 .login-card h1 { color: var(--navy); font-size: 1.7rem; }
 .login-card p { margin: 12px 0 20px; }
 .login-mark { color: var(--teal); margin-bottom: 8px; }
+.login-dev { margin: 12px 0 0 !important; }
 .login-error { background: #fdeef0; color: var(--red); border-radius: 6px; padding: 8px 12px; font-size: 0.9rem; }
 .login-footer { color: rgb(255 255 255 / 75%); }
 .login-footer a { color: #fff; }
