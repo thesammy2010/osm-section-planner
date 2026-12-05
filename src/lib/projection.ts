@@ -44,6 +44,8 @@ export interface ProjectionResult {
   terms: TermProjection[];
   /** Effective section of each dual-registered member, for display. */
   dualMembers: { name: string; sections: SectionKey[]; countedIn: SectionKey }[];
+  /** Who is in each section in the first (current) term, with the index of their last term there. */
+  current: { id: string; name: string; dob: string; gender: Gender; section: SectionKey; lastTerm: number }[];
   /** Members already past their section's transition age this term (counted in the next section up). */
   overdue: Movement[];
   /** Waitlist entries that weren't invited within the horizon. */
@@ -76,6 +78,8 @@ function placementAt(p: Person, t: number): Placement {
  *  - If `fillFromWaitlist`, free spaces each term are offered to waitlist
  *    children who are the right age for that section, oldest-on-list first.
  *    Invited children then move up like everyone else.
+ *  - If `balanceGenders`, each space goes to the next child (in join order) of
+ *    whichever gender the section has fewer of, falling back to join order.
  */
 export function project(
   members: Member[],
@@ -84,6 +88,7 @@ export function project(
   config: Config,
   fillFromWaitlist: boolean,
   leavers: (termIndex: number, section: SectionKey) => number = () => 0,
+  balanceGenders = false,
 ): ProjectionResult {
   const people: Person[] = [];
   const dualMembers: ProjectionResult['dualMembers'] = [];
@@ -122,16 +127,28 @@ export function project(
       for (const s of SECTIONS) {
         const si = SECTIONS.indexOf(s);
         let free = config[s].capacity - occupancy(s);
-        for (const w of queue) {
-          if (free <= 0) break;
-          if (invitedIds.has(w.id)) continue;
-          const age = ageInMonths(w.dob, term.start);
+        // Everyone on the list who's the right age for this section, in join order.
+        const pool = queue.filter((w) => {
+          if (invitedIds.has(w.id)) return false;
           const last = lastTerms(w.dob, terms, config);
-          if (age < config[s].minMonths || last[si] < t) continue;
+          return ageInMonths(w.dob, term.start) >= config[s].minMonths && last[si] >= t;
+        });
+        while (free > 0 && pool.length > 0) {
+          let pick = 0;
+          if (balanceGenders) {
+            // Offer the space to the gender the section is short of, if anyone of that gender is waiting.
+            const here = people.filter((p) => placementAt(p, t) === s);
+            const boys = here.filter((p) => p.gender === 'boy').length;
+            const girls = here.filter((p) => p.gender === 'girl').length;
+            const want = boys > girls ? 'girl' : girls > boys ? 'boy' : null;
+            const i = want ? pool.findIndex((w) => w.gender === want) : -1;
+            if (i !== -1) pick = i;
+          }
+          const [w] = pool.splice(pick, 1);
           invitedIds.add(w.id);
           people.push({
             id: w.id, name: w.name, dob: w.dob, gender: w.gender, startSection: si, startTerm: t,
-            fromWaitlist: true, lastTerm: last,
+            fromWaitlist: true, lastTerm: lastTerms(w.dob, terms, config),
           });
           free--;
         }
@@ -181,8 +198,17 @@ export function project(
     }
   }
 
+  const current: ProjectionResult['current'] = [];
+  for (const p of people) {
+    const s = placementAt(p, 0);
+    if (s && s !== LEFT && !p.fromWaitlist) {
+      current.push({ id: p.id, name: p.name, dob: p.dob, gender: p.gender, section: s, lastTerm: p.lastTerm[SECTIONS.indexOf(s)] });
+    }
+  }
+
   return {
     terms: result,
+    current,
     overdue,
     dualMembers,
     notInvited: queue.filter((w) => !invitedIds.has(w.id)),

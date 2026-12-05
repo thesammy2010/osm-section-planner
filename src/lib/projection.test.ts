@@ -80,4 +80,27 @@ describe('project', () => {
     expect(r.terms[0].counts.beavers.byGender).toEqual({ boy: 1, girl: 2, other: 0 });
     expect(r.terms[0].counts.beavers.invitedByGender).toEqual({ boy: 0, girl: 0, other: 0 });
   });
+
+  it('offers spaces to the under-represented gender when balancing', () => {
+    const cfg = { ...DEFAULT_CONFIG, beavers: { ...DEFAULT_CONFIG.beavers, capacity: 3 } };
+    const members: FullMember[] = [
+      { id: '1', name: 'B1', dob: '2019-09-10', gender: 'boy', sections: ['beavers'] },
+      { id: '2', name: 'B2', dob: '2019-10-10', gender: 'boy', sections: ['beavers'] },
+    ];
+    const waitlist: WaitlistEntry[] = [
+      { id: 'wb', name: 'Boy first', dob: '2020-06-01', gender: 'boy', joined: '2023-01-01' },
+      { id: 'wg', name: 'Girl later', dob: '2020-06-01', gender: 'girl', joined: '2024-01-01' },
+    ];
+    const invited = (balance: boolean) =>
+      project(members, waitlist, terms.slice(0, 1), cfg, true, undefined, balance).terms[0].movements.map((m) => m.id);
+    expect(invited(false)).toEqual(['wb']);
+    expect(invited(true)).toEqual(['wg']);
+  });
+
+  it('falls back to join order when nobody of the under-represented gender is waiting', () => {
+    const cfg = { ...DEFAULT_CONFIG, beavers: { ...DEFAULT_CONFIG.beavers, capacity: 2 } };
+    const members: FullMember[] = [{ id: '1', name: 'B1', dob: '2019-09-10', gender: 'boy', sections: ['beavers'] }];
+    const waitlist: WaitlistEntry[] = [{ id: 'wb', name: 'Boy', dob: '2020-06-01', gender: 'boy', joined: '2023-01-01' }];
+    expect(project(members, waitlist, terms.slice(0, 1), cfg, true, undefined, true).terms[0].movements.map((m) => m.id)).toEqual(['wb']);
+  });
 });

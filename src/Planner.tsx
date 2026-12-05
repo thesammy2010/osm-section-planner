@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, LabelList, Legend, ReferenceLine, Respons
 import { ageInMonths, toISO } from './lib/dates';
 import { project, type Movement } from './lib/projection';
 import { downloadSnapshot } from './lib/snapshot';
+import { AgeDistribution, SummaryTiles } from './SectionInsights';
 import { generateSchoolTerms, upcomingTerms } from './lib/terms';
 import { DEFAULT_CONFIG, SECTIONS, type Config, type Member, type SectionKey, type WaitlistEntry } from './lib/types';
 
@@ -82,15 +83,16 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
   const [overrides, setOverrides] = usePersisted<Overrides>('planner.attritionOverrides', {});
   const [horizon, setHorizon] = useState(9);
   const [fill, setFill] = useState(true);
+  const [balance, setBalance] = usePersisted<{ on: boolean }>('planner.balance', { on: true });
   const [hideNames, setHideNames] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
   const terms = useMemo(() => upcomingTerms(ALL_TERMS, TODAY, horizon), [horizon]);
   const leavers = (t: number, s: SectionKey) => overrides[`${terms[t]?.start}|${s}`] ?? defaultLeavers(attrition[s], t);
   const result = useMemo(
-    () => project(data.members, data.waitlist, terms, config, fill, leavers),
+    () => project(data.members, data.waitlist, terms, config, fill, leavers, balance.on),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, terms, config, fill, attrition, overrides],
+    [data, terms, config, fill, attrition, overrides, balance],
   );
 
   function setOverride(t: number, s: SectionKey, value: string) {
@@ -147,7 +149,7 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
         <h1 className="export-only">Section planner</h1>
         <p className="muted">Projected numbers per term for Beavers, Cubs and Scouts, and how many to invite from the waiting list.</p>
         <p className="export-only muted">
-          Data from OSM as of {asOf} · capacity {settingsSummary} · {fill ? 'spaces filled from waitlist' : 'no waitlist invites'}
+          Data from OSM as of {asOf} · capacity {settingsSummary} · {fill ? `spaces filled from waitlist${balance.on ? ', balancing boys and girls' : ''}` : 'no waitlist invites'}
         </p>
       </header>
 
@@ -186,6 +188,9 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
         <div className="row">
           <label>Terms ahead <input type="number" min={1} max={18} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></label>
           <label><input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} /> Fill spaces from waitlist</label>
+          <label title="Offer each space to the next child of whichever gender the section has fewer of">
+            <input type="checkbox" checked={balance.on} disabled={!fill} onChange={(e) => setBalance({ on: e.target.checked })} /> Balance boys and girls
+          </label>
           <span className="spacer" />
           {!embedded && <>
             <label><input type="checkbox" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} /> Numbers only (no names)</label>
@@ -200,10 +205,12 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
         )}
       </section>
 
+      <SummaryTiles result={result} config={config} waitlist={data.waitlist} today={TODAY} balance={fill && balance.on} />
+
       <div className="charts">
         {SECTIONS.map((s) => (
-          <section className="panel" key={s}>
-            <h2>{config[s].label} <span className="muted">capacity {config[s].capacity}</span></h2>
+          <section className={`panel chart section-${s}`} key={s}>
+            <h2>{config[s].label} <span className="muted">by term · capacity {config[s].capacity}</span></h2>
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={chartData(s)} margin={{ top: 18, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -227,6 +234,8 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
           </section>
         ))}
       </div>
+
+      <AgeDistribution result={result} config={config} terms={terms} today={TODAY} />
 
       <section className="panel">
         <h2>Term by term</h2>

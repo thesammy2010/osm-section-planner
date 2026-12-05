@@ -94,3 +94,57 @@ details summary { cursor: pointer; }
 .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #e6dcf7; border-top-color: var(--purple); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+/* ---------- section accents (Scouts section colours) ---------- */
+.section-beavers { --accent: #006ddf; }
+.section-cubs { --accent: #23a950; }
+.section-scouts { --accent: #004851; }
+.panel.chart, .panel.tile { border-top: 4px solid var(--accent); }
+.panel.chart h2, .tile-head { color: var(--accent); }
+
+/* ---------- summary tiles ---------- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.tiles .panel { margin-top: 16px; }
+.tile-head { font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; }
+.tile-big { font-size: 2.4rem; font-weight: 800; line-height: 1.1; margin: 6px 0 10px; display: flex; align-items: baseline; gap: 6px; color: var(--ink); }
+.tile-cap { font-size: 1.1rem; color: var(--muted); font-weight: 700; }
+.badge { margin-left: auto; align-self: center; font-size: 0.75rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+.badge.over { background: #fdeef0; color: var(--red); }
+.badge.space { background: #e3f6f2; color: var(--green); }
+.badge.full { background: #eef0f6; color: var(--navy); }
+.split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); }
+.split-boys { background: #3b7dd8; }
+.split-girls { background: #c2569b; }
+.split-other { background: #8a909c; }
+.split-legend { display: flex; gap: 14px; margin-top: 6px; align-items: center; }
+.split-legend .muted { margin-left: auto; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.dot.boys { background: #3b7dd8; }
+.dot.girls { background: #c2569b; }
+.dot.other { background: #8a909c; }
+.tile-next { margin-top: 10px; }
+.tile-hint { margin-top: 10px; padding: 7px 10px; border-radius: 6px; }
+.tile-hint.ok { background: #e3f6f2; color: var(--green); }
+.tile-hint.warn { background: #fff4dc; color: #7a5300; }
+
+/* ---------- ages ---------- */
+.ages { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.age-col h3 { margin: 0 0 4px; color: var(--accent); font-weight: 800; font-size: 1rem; }
+.age-col > p { margin: 0 0 10px; }
+.year-hist { margin-bottom: 12px; }
+.year-row { display: grid; grid-template-columns: 48px 1fr 24px; align-items: center; gap: 8px; margin: 2px 0; }
+.year-bar { height: 10px; background: var(--accent); border-radius: 3px; opacity: 0.75; }
+.year-n { text-align: right; font-weight: 700; }
+.age-list { list-style: none; margin: 0; padding: 0; font-size: 0.86rem; }
+.age-list li { display: grid; grid-template-columns: 14px minmax(0, 1fr) 64px 66px; grid-template-areas: 'dot name track age' '. last last last';
+  align-items: center; column-gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.age-list .dot { grid-area: dot; }
+.age-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.age-track { grid-area: track; position: relative; height: 6px; background: var(--line); border-radius: 999px; }
+.age-pos { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); }
+.age-value { grid-area: age; text-align: right; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+.age-last { grid-area: last; }
+
+/* ---------- table polish ---------- */
+tbody tr:hover td { background-image: linear-gradient(rgb(116 19 220 / 3%), rgb(116 19 220 / 3%)); }
+th { position: sticky; top: 0; z-index: 1; }
