@@ -9,7 +9,10 @@
     // Only these paths run the Worker; everything else is a static asset.
     "run_worker_first": ["/auth/*", "/osm/*"]
   },
-  // Custom domain: managed in the terraform repo, not here.
+  // The custom domain route is managed in the thesammy2010/terraform repo, not here.
+  // No *.workers.dev URL: OSM's redirect URL must match the one real hostname.
+  "workers_dev": false,
+  "preview_urls": false,
   // Secrets (wrangler secret put): OSM_CLIENT_ID, OSM_CLIENT_SECRET, SESSION_SECRET
   "vars": { "OSM_SCOPE": "section:member:read" }
 }
