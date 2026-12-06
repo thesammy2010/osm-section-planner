@@ -15,6 +15,8 @@ interface Person {
   /** Term index they start in (0 for existing members, invite term for waitlist). */
   startTerm: number;
   fromWaitlist: boolean;
+  /** Past their section's transition age already, but not yet moved up. */
+  overdue?: boolean;
   /** Term index from which they've dropped out (attrition). */
   leftAt?: number;
   /** lastTerm[s] = last term index spent in section s (term they reach its transition age). */
@@ -46,7 +48,7 @@ export interface ProjectionResult {
   dualMembers: { name: string; sections: SectionKey[]; countedIn: SectionKey }[];
   /** Who is in each section in the first (current) term, with the index of their last term there. */
   current: { id: string; name: string; dob: string; gender: Gender; section: SectionKey; lastTerm: number }[];
-  /** Members already past their section's transition age this term (counted in the next section up). */
+  /** Members already past their section's transition age, still counted there this term; `to` is where they go next. */
   overdue: Movement[];
   /** Waitlist entries that weren't invited within the horizon. */
   notInvited: WaitlistEntry[];
@@ -99,9 +101,14 @@ export function project(
     if (new Set(m.sections).size > 1) {
       dualMembers.push({ name: m.name, sections: m.sections, countedIn: SECTIONS[startSection] });
     }
+    const lastTerm = lastTerms(m.dob, terms, config);
+    // Already past the transition age but not yet moved up in OSM: they're still
+    // in that section this term, and move up at the start of next term.
+    const overdueHere = lastTerm[startSection] < 0;
+    if (overdueHere) lastTerm[startSection] = 0;
     people.push({
       id: m.id, name: m.name, dob: m.dob, gender: m.gender, startSection, startTerm: 0,
-      fromWaitlist: false, lastTerm: lastTerms(m.dob, terms, config),
+      fromWaitlist: false, lastTerm, overdue: overdueHere,
     });
   }
 
@@ -191,11 +198,9 @@ export function project(
 
   const overdue: Movement[] = [];
   for (const p of people) {
-    if (p.fromWaitlist) continue;
-    const now = placementAt(p, 0);
-    if (now !== SECTIONS[p.startSection] && now !== null) {
-      overdue.push({ id: p.id, name: p.name, from: SECTIONS[p.startSection], to: now === LEFT ? (p.leftAt === 0 ? 'left' : 'explorers') : now });
-    }
+    if (!p.overdue) continue;
+    const next = terms.length > 1 ? placementAt(p, 1) : LEFT;
+    overdue.push({ id: p.id, name: p.name, from: SECTIONS[p.startSection], to: next === LEFT || next === null ? 'explorers' : next });
   }
 
   const current: ProjectionResult['current'] = [];

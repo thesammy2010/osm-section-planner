@@ -47,6 +47,17 @@ describe('project', () => {
     expect(r.notInvited.map((w) => w.id).sort()).toEqual(['w2', 'w3']);
   });
 
+  it('keeps a child already past transition age in their registered section this term', () => {
+    // Turned 10y6m in summer 2026, but still only registered in Cubs.
+    const m: Member = { id: '1', name: 'A', dob: '2015-12-01', sections: ['cubs'] };
+    const r = project(withGender([m]) as FullMember[], [], terms, DEFAULT_CONFIG, false);
+    expect(r.terms[0].counts.cubs.total).toBe(1);
+    expect(r.terms[0].counts.scouts.total).toBe(0);
+    expect(r.overdue).toEqual([{ id: '1', name: 'A', from: 'cubs', to: 'scouts' }]);
+    expect(r.terms[1].counts.scouts.total).toBe(1);
+    expect(r.terms[1].movements).toEqual([{ id: '1', name: 'A', from: 'cubs', to: 'scouts' }]);
+  });
+
   it('sends scouts to explorers after the term they turn 14', () => {
     const m: Member = { id: '1', name: 'A', dob: '2012-10-01', sections: ['scouts'] };
     const r = project(withGender([m]) as FullMember[], [], terms, DEFAULT_CONFIG, false);

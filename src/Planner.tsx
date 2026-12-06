@@ -281,7 +281,7 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
                       </td>
                     );
                   })}
-                  <td><MovementList items={i === 0 ? [...result.overdue, ...moves] : moves} /></td>
+                  <td><MovementList items={moves} /></td>
                   <td><MovementList items={invites} /></td>
                 </tr>
               );
@@ -314,8 +314,8 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
         {result.overdue.length > 0 && (
           <section className="panel">
             <h2>Already past transition age</h2>
-            <p className="muted small">Counted in the section their age puts them in now.</p>
-            <ul>{result.overdue.map((o) => <li key={o.id}>{o.name}: registered in {LABEL[o.from as SectionKey]}, counted in <strong>{LABEL[o.to]}</strong></li>)}</ul>
+            <p className="muted small">Still counted in the section they're registered in this term, and moved up at the start of next term. Worth moving them in OSM.</p>
+            <ul>{result.overdue.map((o) => <li key={o.id}>{o.name}: counted in <strong>{LABEL[o.from as SectionKey]}</strong> this term, then {LABEL[o.to]}{terms[1] ? ` from ${terms[1].name}` : ''}</li>)}</ul>
           </section>
         )}
         <section className="panel">
