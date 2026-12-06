@@ -8,6 +8,9 @@ Nothing is stored on the server.
 
 Not affiliated with Online Scout Manager or The Scout Association.
 
+
+See [docs/assumptions.md](docs/assumptions.md) for everything the projection assumes.
+
 ## How the projection works
 
 | Section | Age range | Default capacity |
