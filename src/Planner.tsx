@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, LabelList, Legend, ReferenceLine, Respons
 import { ageInMonths, toISO } from './lib/dates';
 import { project, type Movement } from './lib/projection';
 import { downloadSnapshot } from './lib/snapshot';
-import { AgeDistribution, SummaryTiles } from './SectionInsights';
+import { AgeDistribution, RecruitmentPanel, SummaryTiles } from './SectionInsights';
 import { generateSchoolTerms, upcomingTerms } from './lib/terms';
 import { DEFAULT_CONFIG, SECTIONS, type Config, type Member, type SectionKey, type WaitlistEntry } from './lib/types';
 
@@ -234,6 +234,8 @@ export function Planner({ data, log, embedded, user, devCredentials, onReload }:
           </section>
         ))}
       </div>
+
+      <RecruitmentPanel result={result} config={config} waitlist={data.waitlist} horizon={horizon} fill={fill} />
 
       <AgeDistribution result={result} config={config} terms={terms} today={TODAY} />
 

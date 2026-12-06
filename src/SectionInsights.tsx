@@ -1,5 +1,6 @@
 import { ageInMonths, formatAge } from './lib/dates';
 import type { ProjectionResult } from './lib/projection';
+import { recruitmentTargets } from './lib/recruitment';
 import { SECTIONS, type Config, type Gender, type SectionKey, type Term, type WaitlistEntry } from './lib/types';
 
 /** Which section a child's age fits on a given date, or null if too young / too old. */
@@ -118,6 +119,63 @@ export function AgeDistribution({ result, config, terms, today }: {
                   );
                 })}
               </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Where to point recruitment for the waitlist: spaces the projection leaves
+ * unfilled, which gender would even each section out, and who fits by age.
+ */
+export function RecruitmentPanel({ result, config, waitlist, horizon, fill }: {
+  result: ProjectionResult; config: Config; waitlist: WaitlistEntry[]; horizon: number; fill: boolean;
+}) {
+  const targets = recruitmentTargets(result, config);
+  const boys = waitlist.filter((w) => w.gender === 'boy').length;
+  const girls = waitlist.filter((w) => w.gender === 'girl').length;
+  const lopsided = waitlist.length > 0 && (girls === 0 || boys === 0 || Math.abs(boys - girls) > waitlist.length / 3);
+  return (
+    <section className="panel recruit">
+      <h2>Where to recruit <span className="muted">next {horizon} terms</span></h2>
+      <p className={`recruit-lead small ${lopsided ? 'warn' : 'ok'}`}>
+        The waiting list has {plural(boys, 'boy', 'boys')} and {plural(girls, 'girl', 'girls')}.
+        {lopsided && ` New sign-ups from ${girls < boys ? 'girls' : 'boys'} would do the most to balance the group.`}
+        {!fill && ' “Fill spaces from waitlist” is off, so these spaces include ones the waitlist could already fill.'}
+      </p>
+      <div className="recruit-grid">
+        {targets.map((t) => {
+          const first = t.openings[0];
+          return (
+            <div key={t.section} className={`recruit-col section-${t.section}`}>
+              <h3>{config[t.section].label}</h3>
+              {!first || !t.peak || !t.born ? (
+                <p className="muted small">No spaces open up. Don't recruit straight into {config[t.section].label}; numbers come up from the section below.</p>
+              ) : (
+                <>
+                  <p className="recruit-big">
+                    {t.want.girls > 0 && <span className="pill girls">{plural(t.want.girls, 'girl', 'girls')}</span>}
+                    {t.want.boys > 0 && <span className="pill boys">{plural(t.want.boys, 'boy', 'boys')}</span>}
+                  </p>
+                  <p className="small">
+                    Spaces from <strong>{first.term.name}</strong>, up to {t.peak.free} free in {t.peak.term.name}
+                    {' '}(then {t.peak.boys} boys, {t.peak.girls} girls).
+                  </p>
+                  <p className="small">
+                    Born <strong>{fmtDate(t.born.idealAfter)} – {fmtDate(t.born.by)}</strong> is ideal, as they get the most terms here.
+                    <span className="muted"> Anyone born {fmtDate(t.born.after)} – {fmtDate(t.born.by)} can join in {first.term.name}.</span>
+                  </p>
+                  <ul className="recruit-terms small muted">
+                    {t.openings.map((o) => <li key={o.term.name}>{o.term.name}: {o.free} free</li>)}
+                  </ul>
+                </>
+              )}
             </div>
           );
         })}

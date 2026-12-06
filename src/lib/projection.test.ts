@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { project } from './projection';
+import { balancedSplit, recruitmentTargets } from './recruitment';
 import { generateSchoolTerms } from './terms';
 import { DEFAULT_CONFIG, type Member as FullMember, type WaitlistEntry } from './types';
 
@@ -102,5 +103,29 @@ describe('project', () => {
     const members: FullMember[] = [{ id: '1', name: 'B1', dob: '2019-09-10', gender: 'boy', sections: ['beavers'] }];
     const waitlist: WaitlistEntry[] = [{ id: 'wb', name: 'Boy', dob: '2020-06-01', gender: 'boy', joined: '2023-01-01' }];
     expect(project(members, waitlist, terms.slice(0, 1), cfg, true, undefined, true).terms[0].movements.map((m) => m.id)).toEqual(['wb']);
+  });
+});
+
+describe('recruitment', () => {
+  it('splits spaces to catch up the shorter gender first', () => {
+    expect(balancedSplit(3, 8, 4)).toEqual({ girls: 3, boys: 0 });
+    expect(balancedSplit(6, 8, 4)).toEqual({ girls: 5, boys: 1 });
+    expect(balancedSplit(4, 3, 5)).toEqual({ girls: 1, boys: 3 });
+    expect(balancedSplit(0, 8, 4)).toEqual({ girls: 0, boys: 0 });
+  });
+
+  it('targets unfilled spaces and the birth dates that fit them', () => {
+    const terms = generateSchoolTerms(2026, 2);
+    const members: Member[] = [
+      { id: '1', name: 'A', dob: '2020-01-01', gender: 'boy', sections: ['beavers'] },
+      { id: '2', name: 'B', dob: '2020-02-01', gender: 'boy', sections: ['beavers'] },
+    ];
+    const result = project(members as FullMember[], [], terms, { ...DEFAULT_CONFIG, beavers: { ...DEFAULT_CONFIG.beavers, capacity: 4 } }, true);
+    const beavers = recruitmentTargets(result, DEFAULT_CONFIG)[0];
+    expect(beavers.openings[0].term.name).toBe(terms[0].name);
+    expect(beavers.peak?.free).toBeGreaterThanOrEqual(2);
+    expect(beavers.want.girls).toBeGreaterThanOrEqual(beavers.want.boys);
+    // Joining Autumn 2026 (starts 2026-09-01): aged 5y6m to under 8y.
+    expect(beavers.born).toEqual({ after: '2018-09-01', by: '2021-03-01', idealAfter: '2020-03-01' });
   });
 });

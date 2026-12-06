@@ -149,3 +149,17 @@ details summary { cursor: pointer; }
 /* ---------- table polish ---------- */
 tbody tr:hover td { background-image: linear-gradient(rgb(116 19 220 / 3%), rgb(116 19 220 / 3%)); }
 th { position: sticky; top: 0; z-index: 1; }
+
+/* Where to recruit */
+.recruit-lead { padding: 8px 12px; border-radius: 6px; margin: 0 0 14px; }
+.recruit-lead.ok { background: #e3f6f2; color: var(--green); }
+.recruit-lead.warn { background: #fff4dc; color: #7a5300; }
+.recruit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.recruit-col { border-top: 4px solid var(--accent, var(--purple)); padding-top: 8px; }
+.recruit-col h3 { margin: 0 0 6px; color: var(--accent); font-weight: 800; }
+.recruit-col p { margin: 6px 0; }
+.recruit-big { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { font-weight: 800; font-size: 0.95rem; padding: 4px 12px; border-radius: 999px; color: #fff; }
+.pill.girls { background: #c2569b; }
+.pill.boys { background: #3b7dd8; }
+.recruit-terms { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
